@@ -31,6 +31,7 @@ MEDAL_REFS = {
     "med_cri": ("cri_pace", "cri_1918", "cri_1915"),
     "med_ferdinando": ("ferdinando_1", "ottagonale_fronte"),
 }
+CACHE = "#2"                  # cambia quando cambiano le regole: ricontrolla tutto
 STAMP_MIN = 0.78               # somiglianza minima del timbro
 STAR_MIN = 0.69                # da questa somiglianza in su c'è la stella (senza: max 0,65)
 
@@ -117,22 +118,25 @@ def zoom(card: np.ndarray, which: str) -> bytes:
 
 class PhotoChecker:
     local = True
+    cache_tag = CACHE
 
     def __init__(self, cfg: dict, store, fetch=fetch_image):
         self.cards = Cards()
         self.medals = Medals()
         self.store = store
         self.fetch = fetch
-        self.max_images = int(cfg.get("max_images", 4))
+        self.max_images = max(12, int(cfg.get("max_images", 12)))
 
     def check(self, listing, card: str) -> dict:
         """verdict: confirmed / unsure / rejected (soggetto assente) / nophoto (foto non scaricabili)."""
-        cached = self.store.vision_get(listing.source, listing.item_id, card)
+        cached = self.store.vision_get(listing.source, listing.item_id, card + CACHE)
         if cached:
             return cached
         photos = [d for d in (self.fetch(u) for u in listing.image_urls[: self.max_images]) if d]
         if not photos:
             return {"verdict": "nophoto", "local": True, "confidence": 0.0, "note": ""}  # si riprova
+        log.info("foto lette %d/%d%s: %s", len(photos), len(listing.image_urls),
+                 " (solo copertina)" if listing.extra.get("photos_partial") else "", listing.url)
         if card in MEDAL_REFS:
             return self._check_medal(listing, card, photos)
         scan = self._scan(photos)
@@ -160,7 +164,7 @@ class PhotoChecker:
             else:
                 result["note"] = "carta trovata: nell'angolo dell'ingrandimento NON deve esserci la stella"
                 crop = zoom(hit["card"], JP_CARD)
-        self.store.vision_put(listing.source, listing.item_id, card, result)
+        self._remember(listing, card, result)
         return dict(result, crop=crop)
 
     def _check_medal(self, listing, card: str, photos: list) -> dict:
@@ -174,8 +178,14 @@ class PhotoChecker:
         else:
             result = {"verdict": "rejected", "confidence": 1.0, "local": True,
                       "note": "nessuna foto corrisponde ai modelli"}
-        self.store.vision_put(listing.source, listing.item_id, card, result)
+        self._remember(listing, card, result)
         return result
+
+    def _remember(self, listing, card: str, result: dict) -> None:
+        # uno scarto fatto senza aver visto tutte le foto non è definitivo
+        if result["verdict"] == "rejected" and listing.extra.get("photos_partial"):
+            return
+        self.store.vision_put(listing.source, listing.item_id, card + CACHE, result)
 
     def _scan(self, photos: list) -> dict:
         """Miglior riconoscimento per riferimento e miglior timbro."""

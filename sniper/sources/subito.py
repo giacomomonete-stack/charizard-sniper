@@ -194,7 +194,7 @@ def parse_ad(ad: dict) -> Listing:
         description=ad.get("body") or ad.get("description") or "",
         price=to_float(_feature(ad, "/price")),
         currency="EUR",
-        image_urls=[u for u in (_image_url(i) for i in ad.get("images") or []) if u][:4],
+        image_urls=[u for u in (_image_url(i) for i in ad.get("images") or []) if u][:20],
         location=", ".join(x for x in (town, region) if x),
         seller=(ad.get("advertiser") or {}).get("name") or "",
         created_at=(ad.get("dates") or {}).get("display") or "",

@@ -127,7 +127,7 @@ class VintedSource(Source):
             description=it.get("description") or "",
             price=to_float(amount),
             currency=currency,
-            image_urls=imgs[:6],
+            image_urls=imgs[:20],
             seller=user.get("login") or "",
             created_at=created,
             site=domain,
@@ -173,6 +173,7 @@ class VintedSource(Source):
 
     def enrich(self, listing: Listing) -> str:
         """Descrizione dalla pagina dell'annuncio (il catalogo dà solo il titolo)."""
+        listing.extra["photos_partial"] = True  # finché non leggiamo la pagina c'è solo la copertina
         try:
             s = self._session(listing.site)
             r = s.get(listing.url, timeout=25, proxies=proxies_for(self.proxy))
@@ -180,7 +181,11 @@ class VintedSource(Source):
                 return ""
             photos = extract_vinted_photos(r.text)
             if len(photos) >= len(listing.image_urls):
-                listing.image_urls = photos[:6]
+                listing.image_urls = photos[:20]
+            if photos:
+                listing.extra["photos_partial"] = False
+            else:
+                log.warning("Vinted: nessuna foto letta dalla pagina %s", listing.url)
             return extract_vinted_description(r.text)
         except Exception as e:
             log.debug("Vinted enrich %s: %s", listing.url, e)

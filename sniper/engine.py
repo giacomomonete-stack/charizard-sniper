@@ -177,24 +177,31 @@ class Engine:
             return 0
         self.store.upsert_item(l)
         extra = self.store.get_extra_text(l.source, l.item_id)
+        opened = False
         if extra is None and self.general.get("fetch_details", True) and needs_description(l.title, l.description):
             try:
                 extra = source.enrich(l) or ""
             except Exception as e:
                 log.debug("enrich %s: %s", l.key, e)
                 extra = ""
+            opened = True
             self.store.set_extra_text(l.source, l.item_id, extra)
         matches = self._matches(l, extra)
         if not matches:
             return 0
         # casi dubbi: leggi una volta la descrizione completa (Vinted/eBay danno solo il titolo)
         needs_page = self.vision is not None or any(m.tier == POSSIBLE for m in matches)
-        if extra is None and needs_page and self.general.get("fetch_details", True):
+        # prima del controllo foto va aperto l'annuncio: la ricerca può dare solo la copertina
+        unchecked = self.vision is not None and any(
+            not self.store.get_alert(l.source, l.item_id, m.card)
+            and not self.store.vision_get(l.source, l.item_id, m.card + getattr(self.vision, "cache_tag", ""))
+            for m in matches)
+        if not opened and (unchecked or (extra is None and needs_page)) and self.general.get("fetch_details", True):
             try:
                 extra = source.enrich(l) or ""
             except Exception as e:
                 log.debug("enrich %s: %s", l.key, e)
-                extra = ""
+                extra = extra or ""
             self.store.set_extra_text(l.source, l.item_id, extra)
             if extra:
                 matches = self._matches(l, extra)
