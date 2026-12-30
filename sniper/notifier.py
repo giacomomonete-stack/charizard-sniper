@@ -84,11 +84,23 @@ class Telegram:
         return ok_all
 
     # ------------------------------------------------------------------ setup
+    def bot_name(self) -> str:
+        """Nome visibile del bot a cui appartiene il token."""
+        try:
+            r = self.session.get(API.format(token=self.token, method="getMe"), timeout=30)
+            return r.json().get("result", {}).get("first_name", "?")
+        except Exception:
+            return "?"
+
     def discover_chats(self) -> list[tuple[str, str]]:
         """Chat che hanno scritto al bot (serve aver mandato /start al bot)."""
         r = self.session.get(API.format(token=self.token, method="getUpdates"), timeout=30)
+        data = r.json()
+        if not data.get("ok", True):
+            # solo codice e descrizione: l'URL contiene il token
+            raise RuntimeError(f"errore {data.get('error_code')}: {data.get('description')}")
         chats = {}
-        for upd in r.json().get("result", []):
+        for upd in data.get("result", []):
             for key in ("message", "channel_post", "my_chat_member", "edited_message"):
                 chat = (upd.get(key) or {}).get("chat")
                 if chat:

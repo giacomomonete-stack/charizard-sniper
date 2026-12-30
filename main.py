@@ -77,6 +77,7 @@ def resolve_chats(tg: Telegram, store: Store) -> bool:
         log.error("Telegram: impossibile leggere le chat del bot (token giusto?): %s", e)
         return False
     if not chats:
+        log.error("Telegram: il token è valido, è del bot '%s'.", getattr(tg, "bot_name", lambda: "?")())
         log.error("Telegram: nessuna chat trovata. Apri il tuo bot su Telegram e premi AVVIA, poi riprova.")
         return False
     tg.chat_ids = [c for c, _ in chats]
