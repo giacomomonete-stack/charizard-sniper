@@ -12,6 +12,7 @@ log_level = "WARNING"           # i log di un repository pubblico sono visibili 
 deep_scan_hours = 6
 notify_existing_on_first_run = true
 max_price_eur = 0
+max_alerts_per_run = 40         # evita valanghe: il resto arriva ai giri successivi
 price_drop_alert_pct = 5
 daily_report_hour = 21
 failure_alert_after = 5
@@ -31,6 +32,7 @@ ship_to = "IT"
 deep_pages = 2
 
 [vinted]
+extra_domains = ["www.vinted.it", "www.vinted.fr"]   # ricerche delle medaglie
 enabled = true                  # dai server GitHub probabilmente verrà bloccato: in quel caso ti arriva un ⚠️
 domains = ["www.vinted.it", "www.vinted.fr", "www.vinted.de"]
 deep_pages = 2

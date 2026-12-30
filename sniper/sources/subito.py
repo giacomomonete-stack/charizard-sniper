@@ -114,10 +114,13 @@ class SubitoSource(Source):
         return list(out.values())
 
     def live(self) -> list[Listing]:
-        return self._run(self.live_queries, 1)
+        return self._run(self.live_queries + self.extra_queries, 1)
 
     def deep(self) -> list[Listing]:
-        return self._run(self.deep_queries, self.deep_pages)
+        out = {l.item_id: l for l in self._run(self.deep_queries, self.deep_pages)}
+        for l in self._run(self.extra_queries, self.extra_deep_pages):
+            out.setdefault(l.item_id, l)
+        return list(out.values())
 
 
 # ---------------------------------------------------------------------- parsing (testabile offline)

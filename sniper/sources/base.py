@@ -23,6 +23,8 @@ class Source:
         self.deep_pages = int(cfg.get("deep_pages", 3))
         self.live_queries = list(cfg.get("live_queries", ["charizard"]))
         self.deep_queries = list(cfg.get("deep_queries", ["charizard"]))
+        self.extra_queries = list(cfg.get("extra_queries", []))   # ricerche oltre a quelle delle carte
+        self.extra_deep_pages = int(cfg.get("extra_deep_pages", 2))
         self.partial_errors: list[str] = []   # errori di alcuni domini/mercati mentre gli altri funzionano
 
     def live(self) -> list[Listing]:

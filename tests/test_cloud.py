@@ -184,3 +184,31 @@ def test_local_checker_reads_stamp_and_corner(tmp_path):
     res = pc.check(Listing("s", "1", "t", "u", image_urls=["x"]), IT_CARD)
     assert res["verdict"] == "unsure" and res["crop"] is None
     assert (REFS / "stamp_it.png").exists()
+
+
+def test_medals():
+    from sniper.medals import classify_medals, diameters_mm
+
+    def cards(title, desc=""):
+        return [m.card for m in classify_medals(title, desc)]
+
+    assert cards("Medaglia Gioacchino Napoleone Re delle Due Sicilie") == ["med_murat"]
+    assert cards("Médaille Joachim Napoléon Murat") == ["med_murat"]
+    assert cards("Medaglia PIVS IX Pont Max", "argento, diametro mm 72") == ["med_pio"]
+    assert cards("Medaglia Pio IX diam. 7,3 cm") == ["med_pio"]
+    assert cards("Medaglia Pio IX 45 mm") == [] and cards("Medaglia Pio IX") == []
+    assert cards("Medaglia ottagonale Napoli 1840 ferrovia") == ["med_ottagonale"]
+    assert cards("Medaglia Croce Rossa Italiana 1915 argento") == ["med_cri"]
+    assert cards("Medaglia Croce Rossa Italiana oro 1918") == ["med_cri"]
+    assert cards("Medaglia Croce Rossa bronzo") == []
+    assert cards("Medaglia Ferdinando II di Borbone") == ["med_ferdinando"]
+    assert cards("Libro medaglie Murat") == [] and cards("5 lire Ferdinando II") == []
+    assert diameters_mm("Ø 80") == [80]
+
+
+def test_medal_reads_description_and_respects_cap(tmp_path):
+    from tests.test_engine import L, FakeSource, make_engine
+    eng, _, tg = make_engine(tmp_path, max_alerts_per_run=1)
+    src = FakeSource(enrich_text="Diametro 75 mm")
+    eng.process(src, [L("1", "Medaglia Pio IX"), L("2", "Medaglia Murat")], "live")
+    assert len(tg.sent) == 1 and "PIO IX" in tg.sent[0]["text"]

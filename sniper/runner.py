@@ -69,8 +69,13 @@ class SourceRunner(threading.Thread):
     def _deep_due(self) -> bool:
         if time.time() < self.next_deep_try:
             return False
+        if self.store.meta_get(f"deep_queries:{self.source.name}", "") != self._query_signature():
+            return True  # ricerche nuove: ripassa subito gli annunci esistenti
         last = float(self.store.meta_get(f"last_deep:{self.source.name}", 0) or 0)
         return not self.initialized or time.time() - last >= self.deep_every
+
+    def _query_signature(self) -> str:
+        return "|".join(getattr(self.source, "extra_queries", []))
 
     # ------------------------------------------------------------------ cicli
     def run_deep(self) -> None:
@@ -80,6 +85,7 @@ class SourceRunner(threading.Thread):
         listings = self.source.deep()
         n = self.engine.process(self.source, listings, phase)
         self.store.meta_set(f"last_deep:{self.source.name}", time.time())
+        self.store.meta_set(f"deep_queries:{self.source.name}", self._query_signature())
         self.store.meta_set(f"initialized:{self.source.name}", "1")
         log.info("%s: scansione profonda finita, %d annunci, %d avvisi", self.source.label, len(listings), n)
         if first:

@@ -41,6 +41,7 @@ class VintedSource(Source):
         super().__init__(cfg)
         self.domains = list(cfg.get("domains", ["www.vinted.it"]))
         self.proxy = cfg.get("proxy") or None
+        self.extra_domains = list(cfg.get("extra_domains", self.domains[:1]))
         self.deep_pages = min(self.deep_pages, MAX_PAGES)
         self.session_factory = session_factory
         self.pause = float(cfg.get("pause_between_requests", 1.5))
@@ -160,11 +161,15 @@ class VintedSource(Source):
         self.partial_errors = [str(e)[:150] for e in errors]
         return list(out.values())
 
+    def _extra_jobs(self, pages: int):
+        return [(d, q, pages) for d in self.extra_domains for q in self.extra_queries]
+
     def live(self) -> list[Listing]:
-        return self._run([(d, q, 1) for d in self.domains for q in self._queries_live(d)])
+        return self._run([(d, q, 1) for d in self.domains for q in self._queries_live(d)] + self._extra_jobs(1))
 
     def deep(self) -> list[Listing]:
-        return self._run([(d, q, self.deep_pages) for d in self.domains for q in self.deep_queries])
+        return self._run([(d, q, self.deep_pages) for d in self.domains for q in self.deep_queries]
+                         + self._extra_jobs(self.extra_deep_pages))
 
     def enrich(self, listing: Listing) -> str:
         """Descrizione dalla pagina dell'annuncio (il catalogo dà solo il titolo)."""

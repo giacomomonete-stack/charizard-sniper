@@ -71,13 +71,15 @@ class EbaySource(Source):
     # ------------------------------------------------------------------ budget chiamate
     def _queries_live(self, market: str) -> list[str]:
         extra = [n for n in LOCAL_NAMES.get(market, []) if n not in self.live_queries]
-        return self.live_queries + extra
+        medals = self.extra_queries if market == self.marketplaces[0] else []
+        return self.live_queries + extra + medals
 
     def calls_per_live_cycle(self) -> int:
         return sum(len(self._queries_live(m)) for m in self.marketplaces)
 
     def calls_per_deep_scan(self) -> int:
-        return len(self.marketplaces) * len(self.deep_queries) * self.deep_pages
+        return (len(self.marketplaces) * len(self.deep_queries) * self.deep_pages
+                + len(self.extra_queries) * self.extra_deep_pages)
 
     def _auto_interval(self, deep_hours: float) -> int:
         deep_daily = self.calls_per_deep_scan() * (24 / max(deep_hours, 1))
@@ -114,7 +116,7 @@ class EbaySource(Source):
     def _search(self, market: str, q: str, offset: int = 0, limit: int = 200) -> tuple[list[Listing], int]:
         for attempt in range(3):
             params = {"q": q, "limit": limit, "offset": offset, "sort": "newlyListed"}
-            if self.category and market not in self._no_category:
+            if self.category and market not in self._no_category and q not in self.extra_queries:
                 params["category_ids"] = self.category
             if self.ship_to and not self._no_filter:
                 params["filter"] = f"deliveryCountry:{self.ship_to}"
@@ -206,7 +208,8 @@ class EbaySource(Source):
         return self._run([(m, q, 1) for m in self.marketplaces for q in self._queries_live(m)])
 
     def deep(self) -> list[Listing]:
-        return self._run([(m, q, self.deep_pages) for m in self.marketplaces for q in self.deep_queries])
+        return self._run([(m, q, self.deep_pages) for m in self.marketplaces for q in self.deep_queries]
+                         + [(self.marketplaces[0], q, self.extra_deep_pages) for q in self.extra_queries])
 
     def enrich(self, listing: Listing) -> str:
         """Descrizione completa + caratteristiche (Lingua, Edizione, Caratteristiche...)."""

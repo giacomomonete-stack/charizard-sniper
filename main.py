@@ -15,6 +15,7 @@ import sys
 import threading
 from logging.handlers import RotatingFileHandler
 
+from sniper.medals import QUERIES as MEDAL_QUERIES
 from sniper.config import load_config
 from sniper.engine import Engine
 from sniper.http import HAVE_CFFI
@@ -151,6 +152,9 @@ def main() -> int:
         except Exception as e:
             log.error("verifica foto locale disattivata: %s", e)
 
+    if cfg["general"].get("medals", True):
+        for name in ("ebay", "vinted", "subito"):
+            cfg[name].setdefault("extra_queries", MEDAL_QUERIES)
     sources = build_sources(cfg)
     if not sources:
         log.error("Nessuna piattaforma attiva: controlla config.toml")

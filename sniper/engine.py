@@ -8,6 +8,7 @@ import logging
 import threading
 from collections import defaultdict
 
+from .medals import MEDALS, classify_medals, is_medal_title, needs_description
 from .matcher import (POSSIBLE, STRONG, Match, classify, title_has_name)
 from .models import Listing
 
@@ -136,11 +137,13 @@ class Engine:
         self.telegram = telegram
         self.vision = vision
         self.stats = Stats()
+        self.sent_this_run = 0
 
     # ------------------------------------------------------------------ decisione
     def _matches(self, l: Listing, extra_text: str | None) -> list[Match]:
         desc = l.description + (f"\n{extra_text}" if extra_text else "")
-        res = classify(l.title, desc, italian_context=(l.country == "IT"))
+        res = classify(l.title, desc, italian_context=(l.country == "IT")) if title_has_name(l.title) else []
+        res += classify_medals(l.title, desc)
         return [m for m in res if self.cards.get(m.card, {}).get("enabled", True)]
 
     def _should_notify(self, m: Match, verdict: dict | None) -> bool:
@@ -166,10 +169,17 @@ class Engine:
         return sent
 
     def _process_one(self, source, l: Listing, phase: str) -> int:
-        if not title_has_name(l.title):  # richiesta esplicita: Charizard deve essere nel titolo
+        if not title_has_name(l.title) and not is_medal_title(l.title):  # il soggetto deve essere nel titolo
             return 0
         self.store.upsert_item(l)
         extra = self.store.get_extra_text(l.source, l.item_id)
+        if extra is None and self.general.get("fetch_details", True) and needs_description(l.title, l.description):
+            try:
+                extra = source.enrich(l) or ""
+            except Exception as e:
+                log.debug("enrich %s: %s", l.key, e)
+                extra = ""
+            self.store.set_extra_text(l.source, l.item_id, extra)
         matches = self._matches(l, extra)
         if not matches:
             return 0
@@ -195,8 +205,11 @@ class Engine:
         eur = to_eur(l.price, l.currency)
         if max_eur and eur and eur > max_eur:
             return 0
+        cap = int(self.general.get("max_alerts_per_run") or 0)
+        if cap and self.sent_this_run >= cap:
+            return 0  # non registrato: arriverà a un giro successivo
         verdict = None
-        if self.vision:
+        if self.vision and m.card not in MEDALS:
             try:
                 verdict = self.vision.check(l, m.card)
             except Exception as e:
@@ -212,6 +225,7 @@ class Engine:
                 self.telegram.send_image(verdict["crop"], f"🔍 Ingrandimento · {esc(l.title[:150])}")
             log.info("AVVISO %s %s %s: %s", m.card, m.tier, l.key, l.title)
         self.store.record_alert(l, m.card, m.tier, silent)
+        self.sent_this_run += 0 if silent else 1
         return 0 if silent else 1
 
     def _price_drop(self, l: Listing, m: Match, alert) -> None:
