@@ -7,6 +7,7 @@ import os
 import sqlite3
 import threading
 
+from .medals import diameters_mm
 from .models import Listing
 
 SCHEMA = """
@@ -24,6 +25,16 @@ CREATE TABLE IF NOT EXISTS vision(
     PRIMARY KEY(source, item_id, card));
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
+
+
+def _kept(source: str, text):
+    """Di eBay non si conservano titoli, link né descrizioni: restano ID e prezzo."""
+    return "" if source == "ebay" else text
+
+
+def _measures(text: str) -> str:
+    """Della descrizione eBay serve solo il diametro (per Pio IX)."""
+    return " ".join(f"diametro {d:g} mm" for d in diameters_mm(text))
 
 
 def _now() -> str:
@@ -58,13 +69,13 @@ class Store:
         with self.lock:
             cur = self.conn.execute(
                 "UPDATE items SET title=?, price=?, currency=?, url=?, last_seen=? WHERE source=? AND item_id=?",
-                (l.title, l.price, l.currency, l.url, now, l.source, l.item_id))
+                (_kept(l.source, l.title), l.price, l.currency, _kept(l.source, l.url), now, l.source, l.item_id))
             is_new = cur.rowcount == 0
             if is_new:
                 self.conn.execute(
                     "INSERT INTO items(source,item_id,title,price,currency,url,first_seen,last_seen) "
                     "VALUES(?,?,?,?,?,?,?,?)",
-                    (l.source, l.item_id, l.title, l.price, l.currency, l.url, now, now))
+                    (l.source, l.item_id, _kept(l.source, l.title), l.price, l.currency, _kept(l.source, l.url), now, now))
             self.conn.commit()
         return is_new
 
@@ -73,7 +84,7 @@ class Store:
         return row["extra_text"] if row else None
 
     def set_extra_text(self, source: str, item_id: str, text: str):
-        self._exec("UPDATE items SET extra_text=? WHERE source=? AND item_id=?", (text or "", source, item_id))
+        self._exec("UPDATE items SET extra_text=? WHERE source=? AND item_id=?", (_measures(text or "") if source == "ebay" else text or "", source, item_id))
 
     # ------------------------------------------------------------------ alerts
     def get_alert(self, source: str, item_id: str, card: str):
@@ -83,7 +94,7 @@ class Store:
         self._exec(
             "INSERT OR REPLACE INTO alerts(source,item_id,card,tier,price,currency,title,url,sent_at,silent) "
             "VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (l.source, l.item_id, card, tier, l.price, l.currency, l.title, l.url, _now(), int(silent)))
+            (l.source, l.item_id, card, tier, l.price, l.currency, _kept(l.source, l.title), _kept(l.source, l.url), _now(), int(silent)))
 
     def update_alert_price(self, source: str, item_id: str, card: str, price: float):
         self._exec("UPDATE alerts SET price=? WHERE source=? AND item_id=? AND card=?", (price, source, item_id, card))
