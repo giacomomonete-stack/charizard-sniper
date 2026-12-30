@@ -254,3 +254,9 @@ def test_telegram_fallbacks():
     methods = [c[0] for c in calls]
     assert methods == ["sendPhoto", "sendPhoto", "sendMessage", "sendMessage"]
     assert "bad-url" in calls[-1][1]["text"]
+
+
+def test_name_only_in_description_is_ignored(tmp_path):
+    eng, _, tg = make_engine(tmp_path)
+    eng.process(FakeSource(), [L("90", "carta rara 1996", desc="Charizard giapponese no rarity")], "live")
+    assert tg.sent == []

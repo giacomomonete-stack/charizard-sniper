@@ -80,6 +80,7 @@ NAME_RX = _rx(
     r"\bcharizard", r"\bcharizar\b", r"\bcharizad", r"\bcharzard", r"\bcharisard",
     r"\bcharixard", r"\bcharazard", r"\bcarizard", r"\bchrizard",
     r"\bdracaufeu", r"\bglurak", r"\blizardon", r"リザードン",
+    r"りざーどん", r"喷火龙", r"噴火龍", r"리자몽", r"чаризард", r"чарізард",
 )
 
 # Falsi e oggetti che non sono la carta (titolo + descrizione, con negazione)
@@ -335,12 +336,7 @@ def explain(title: str, description: str = "", italian_context: bool = False) ->
     return "\n".join(lines)
 
 
-_CARD_HINT_RX = _rx(r"\bpokemon", r"\bpokémon", r"ポケモン", r"\bcart[ae]\b", r"\bcards?\b")
 
-
-def may_be_hidden_charizard(title: str, description: str = "") -> bool:
-    """Annuncio di carte senza esclusioni: vale la pena guardare le foto."""
-    t, d = fold(title), fold(description)
-    if not (NAME_RX.search(t) or _CARD_HINT_RX.search(t)):
-        return False
-    return not (first_unnegated(EXCL_PRODUCT_RX, f"{t}\n{d}") or first_unnegated(EXCL_OTHER_CARDS_RX, t))
+def title_has_name(title: str) -> bool:
+    """Il titolo nomina Charizard, in qualunque lingua."""
+    return bool(NAME_RX.search(fold(title)))

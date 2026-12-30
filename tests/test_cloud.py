@@ -163,11 +163,12 @@ def test_zoom_decides_the_mark(tmp_path, monkeypatch):
         assert vc.check(Listing("s", "1", "t", "u", image_urls=["x"]), JP_CARD)["verdict"] == expected
 
 
-def test_hidden_charizard_filter():
-    from sniper.matcher import may_be_hidden_charizard
-    assert may_be_hidden_charizard("carte pokemon vecchie")
-    assert not may_be_hidden_charizard("carta pokemon charizard vmax")
-    assert not may_be_hidden_charizard("bicicletta usata")
+def test_title_must_name_charizard():
+    from sniper.matcher import title_has_name
+    for t in ("Charizard 4/102", "Dracaufeu set de base", "Glurak Basis", "リザードン 旧裏", "喷火龙", "리자몽"):
+        assert title_has_name(t), t
+    assert not title_has_name("carte pokemon vecchie")
+    assert not title_has_name("ポケモンカード まとめ")
 
 
 def test_local_checker_reads_stamp_and_corner(tmp_path):
@@ -182,5 +183,4 @@ def test_local_checker_reads_stamp_and_corner(tmp_path):
     pc = PhotoChecker({}, Store(str(tmp_path / "p.db")), fetch=lambda url: blank)
     res = pc.check(Listing("s", "1", "t", "u", image_urls=["x"]), IT_CARD)
     assert res["verdict"] == "unsure" and res["crop"] is None
-    assert pc.discover(Listing("s", "2", "carte pokemon", "u", image_urls=["x"])) is None
     assert (REFS / "stamp_it.png").exists()

@@ -23,7 +23,6 @@ log = logging.getLogger(__name__)
 REFS = Path(__file__).parent / "refs"
 W, H, K = 630, 880, 2          # carta raddrizzata; K = ingrandimento
 MIN_INLIERS = 15               # sotto: Charizard non riconosciuto
-MIN_TEXT_INLIERS = 40          # corrispondenze nella metà bassa: stessa lingua del riferimento
 STAMP_MIN = 0.78               # somiglianza minima del timbro
 
 
@@ -67,7 +66,7 @@ class Cards:
                 continue
             warped = cv2.warpPerspective(img, np.diag([K, K, 1.0]) @ np.linalg.inv(hom), (W * K, H * K),
                                          flags=cv2.INTER_CUBIC)
-            out[name] = {"inliers": inliers, "text": int((src[keep][:, 1] > H / 2).sum()), "card": warped}
+            out[name] = {"inliers": inliers, "card": warped}
         return out
 
     def stamp_score(self, card: np.ndarray) -> float:
@@ -99,8 +98,6 @@ class PhotoChecker:
         self.store = store
         self.fetch = fetch
         self.max_images = int(cfg.get("max_images", 4))
-        self.max_discover = int(cfg.get("max_discover_per_run", 60))
-        self.discovered = 0
 
     def _scan(self, listing) -> dict:
         """Legge le foto: miglior riconoscimento per riferimento e miglior timbro."""
@@ -141,20 +138,3 @@ class PhotoChecker:
                 crop = zoom(hit["card"], JP_CARD)
         self.store.vision_put(listing.source, listing.item_id, card, result)
         return dict(result, crop=crop)
-
-    def discover(self, listing) -> str | None:
-        """Carta riconosciuta dalle sole foto, anche con un titolo generico."""
-        if self.store.vision_get(listing.source, listing.item_id, "discover"):
-            return None
-        if self.discovered >= self.max_discover:
-            return None
-        self.discovered += 1
-        scan = self._scan(listing)
-        best, (score, _) = scan["best"], scan["stamp"]
-        found = None
-        if best.get("it", {}).get("text", 0) >= MIN_TEXT_INLIERS and score >= STAMP_MIN:
-            found = IT_CARD
-        elif best.get("jp", {}).get("text", 0) >= MIN_TEXT_INLIERS:
-            found = JP_CARD
-        self.store.vision_put(listing.source, listing.item_id, "discover", {"card": found})
-        return found
