@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/5 * * * *"      # minimo consentito da GitHub; nei momenti di carico può slittare
   workflow_dispatch:            # pulsante "Run workflow" per lanciarlo a mano
+    inputs:
+      samples:
+        description: "Manda un esempio per categoria"
+        type: boolean
+        default: false
   push:                         # parte subito quando si caricano modifiche
     branches: [main]
     paths-ignore: [".keepalive", "**.md"]
@@ -45,7 +50,7 @@ jobs:
           restore-keys: sniper-state-
 
       - name: Controlla gli annunci
-        run: python main.py --config config.cloud.toml --once
+        run: python main.py --config config.cloud.toml ${{ inputs.samples && '--samples' || '--once' }}
 
       - name: Salva lo stato
         if: always()

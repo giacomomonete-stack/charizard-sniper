@@ -106,6 +106,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Charizard Sniper")
     ap.add_argument("--config", default="config.toml")
     ap.add_argument("--dry-run", action="store_true", help="non invia su Telegram, stampa a schermo")
+    ap.add_argument("--samples", action="store_true", help="manda un esempio per categoria")
     ap.add_argument("--once", action="store_true", help="un solo giro (scansione profonda + recenti) e poi esce")
     ap.add_argument("--telegram-setup", action="store_true")
     ap.add_argument("--check", metavar="TITOLO", help="classifica un titolo e spiega perché")
@@ -162,6 +163,12 @@ def main() -> int:
         return 1
     if not HAVE_CFFI:
         log.warning("Suggerito: pip install curl_cffi (riduce i blocchi di Vinted e Subito)")
+
+    if args.samples:
+        from sniper.photo import PhotoChecker
+        from sniper.samples import run_samples
+        run_samples(cfg, sources, tg, lambda st: PhotoChecker(cfg["vision"], st))
+        return 0
 
     engine = Engine(cfg, store, tg, vision)
     stop = threading.Event()

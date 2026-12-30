@@ -236,3 +236,17 @@ def test_rejected_medal_is_not_sent(tmp_path):
     eng, _, tg = make_engine(tmp_path, vision=vis)
     eng.process(FakeSource(), [L("1", "Medaglia Murat")], "live")
     assert tg.sent == []
+
+
+def test_samples_send_one_per_category_without_recording(tmp_path):
+    from sniper.config import DEFAULTS
+    from sniper.samples import run_samples
+    from tests.test_engine import L, FakeSource, FakeTelegram, FakeVision
+    vis = FakeVision("confirmed")
+    vis.local = True
+    tg = FakeTelegram()
+    src = FakeSource(deep_items=[L("1", "Medaglia Murat"), L("2", "Medaglia Murat bis")])
+    run_samples(DEFAULTS, [src], tg, lambda store: vis)
+    texts = [m["text"] for m in tg.sent]
+    assert sum("SUPERA I CONTROLLI" in t for t in texts) == 1
+    assert "Riepilogo" in texts[-1]
