@@ -5,7 +5,8 @@
 3. Italiana: cerca il timbro "EDIZIONE 1". Giapponese: NON decide sulla stella,
    manda l'ingrandimento dell'angolo perché la controlli tu.
 
-È meno affidabile di un occhio umano: non scarta mai un annuncio trovato dal testo.
+La foto è obbligatoria: se il soggetto non si riconosce, l'annuncio viene scartato.
+Per le medaglie si riconoscono solo i coni delle foto di riferimento.
 """
 from __future__ import annotations
 
@@ -23,6 +24,13 @@ log = logging.getLogger(__name__)
 REFS = Path(__file__).parent / "refs"
 W, H, K = 630, 880, 2          # carta raddrizzata; K = ingrandimento
 MIN_INLIERS = 15               # sotto: Charizard non riconosciuto
+MEDAL_REFS = {
+    "med_murat": ("murat_1", "murat_2", "murat_3"),
+    "med_pio": ("pio_1",),
+    "med_ottagonale": ("ottagonale_fronte", "ottagonale_retro", "ottagonale_retro2"),
+    "med_cri": ("cri_pace", "cri_1918", "cri_1915"),
+    "med_ferdinando": ("ferdinando_1", "ottagonale_fronte"),
+}
 STAMP_MIN = 0.78               # somiglianza minima del timbro
 
 
@@ -95,37 +103,31 @@ class PhotoChecker:
 
     def __init__(self, cfg: dict, store, fetch=fetch_image):
         self.cards = Cards()
+        self.medals = Medals()
         self.store = store
         self.fetch = fetch
         self.max_images = int(cfg.get("max_images", 4))
 
-    def _scan(self, listing) -> dict:
-        """Legge le foto: miglior riconoscimento per riferimento e miglior timbro."""
-        best, stamp = {}, (0.0, None)
-        for url in listing.image_urls[: self.max_images]:
-            data = self.fetch(url)
-            if not data:
-                continue
-            for name, hit in self.cards.locate(data).items():
-                if name not in best or hit["inliers"] > best[name]["inliers"]:
-                    best[name] = hit
-                score = self.cards.stamp_score(hit["card"])
-                if score > stamp[0]:
-                    stamp = (score, hit["card"])
-        return {"best": best, "stamp": stamp}
-
     def check(self, listing, card: str) -> dict:
+        """verdict: confirmed / unsure / rejected (soggetto assente) / nophoto (foto non scaricabili)."""
         cached = self.store.vision_get(listing.source, listing.item_id, card)
         if cached:
             return cached
-        scan = self._scan(listing)
+        photos = [d for d in (self.fetch(u) for u in listing.image_urls[: self.max_images]) if d]
+        if not photos:
+            return {"verdict": "nophoto", "local": True, "confidence": 0.0, "note": ""}  # si riprova
+        if card in MEDAL_REFS:
+            return self._check_medal(listing, card, photos)
+        scan = self._scan(photos)
         best, (score, stamped) = scan["best"], scan["stamp"]
-        result = {"verdict": "unsure", "confidence": 0.0, "local": True,
-                  "note": "Charizard set base non riconosciuto nelle foto: controlla a mano"}
         crop = None
-        if best:
+        if not best:
+            result = {"verdict": "rejected", "confidence": 1.0, "local": True,
+                      "note": "Charizard set base non riconosciuto nelle foto"}
+        else:
             ref = "jp" if card == JP_CARD else "it"
             hit = best.get(ref) or max(best.values(), key=lambda h: h["inliers"])
+            result = {"verdict": "unsure", "confidence": 0.0, "local": True}
             if card == IT_CARD and score >= STAMP_MIN:
                 result.update(verdict="confirmed", confidence=score,
                               note="timbro 1ª edizione trovato; la lingua controllala tu")
@@ -138,3 +140,71 @@ class PhotoChecker:
                 crop = zoom(hit["card"], JP_CARD)
         self.store.vision_put(listing.source, listing.item_id, card, result)
         return dict(result, crop=crop)
+
+    def _check_medal(self, listing, card: str, photos: list) -> dict:
+        score = 0
+        for data in photos:
+            scores = self.medals.scores(data)
+            score = max([score] + [scores.get(n, 0) for n in MEDAL_REFS[card]])
+        if score >= MEDAL_MIN:
+            result = {"verdict": "confirmed", "confidence": 1.0, "local": True,
+                      "note": "medaglia uguale a un tuo modello"}
+        else:
+            result = {"verdict": "rejected", "confidence": 1.0, "local": True,
+                      "note": "nessuna foto corrisponde ai modelli"}
+        self.store.vision_put(listing.source, listing.item_id, card, result)
+        return result
+
+    def _scan(self, photos: list) -> dict:
+        """Miglior riconoscimento per riferimento e miglior timbro."""
+        best, stamp = {}, (0.0, None)
+        for data in photos:
+            for name, hit in self.cards.locate(data).items():
+                if name not in best or hit["inliers"] > best[name]["inliers"]:
+                    best[name] = hit
+                score = self.cards.stamp_score(hit["card"])
+                if score > stamp[0]:
+                    stamp = (score, hit["card"])
+        return {"best": best, "stamp": stamp}
+
+
+MEDAL_MIN = 8    # corrispondenze minime con una foto di riferimento
+
+
+class Medals:
+    """Confronta la foto con i modelli di medaglia forniti (stesso conio)."""
+
+    def __init__(self):
+        self.sift = cv2.SIFT_create(nfeatures=4000)
+        self.refs = {}
+        for f in sorted((REFS / "medals").glob("*.npz")):
+            z = np.load(f)
+            self.refs[f.stem] = (z["pts"], z["des"].astype(np.float32), tuple(z["size"]))
+
+    def scores(self, data: bytes) -> dict:
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            return {}
+        k = min(1600 / max(img.shape), max(1.0, 700 / max(img.shape)))
+        img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
+        kp, des = self.sift.detectAndCompute(img, None)
+        if des is None or len(kp) < MEDAL_MIN:
+            return {}
+        matcher = cv2.BFMatcher(cv2.NORM_L2)
+        out = {}
+        for name, (pts, ref, (w, h)) in self.refs.items():
+            good = [p[0] for p in matcher.knnMatch(ref, des, k=2)
+                    if len(p) == 2 and p[0].distance < 0.75 * p[1].distance]
+            out[name] = 0
+            if len(good) < 8:
+                continue
+            src = np.float32([pts[m.queryIdx] for m in good])
+            dst = np.float32([kp[m.trainIdx].pt for m in good])
+            hom, mask = cv2.findHomography(src, dst, cv2.RANSAC, 6.0)
+            if hom is None:
+                continue
+            quad = cv2.perspectiveTransform(np.float32([[(0, 0), (w, 0), (w, h), (0, h)]]), hom)[0]
+            if not cv2.isContourConvex(quad) or cv2.contourArea(quad) < 2500:
+                continue
+            out[name] = len({tuple(p) for p in dst[mask.ravel().astype(bool)].round().tolist()})
+        return out

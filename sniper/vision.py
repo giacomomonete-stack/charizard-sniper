@@ -117,7 +117,23 @@ def _image_block(data: bytes, mt: str) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": mt, "data": base64.b64encode(data).decode()}}
 
 
+def _variants(url: str) -> list[str]:
+    """Subito rifiuta alcuni formati: prova anche gli altri."""
+    if "images.sbito.it" not in url:
+        return [url]
+    base = url.split("?")[0]
+    return [url, f"{base}?rule=gallery-desktop-1x-auto", f"{base}?rule=images_1024x768", base]
+
+
 def fetch_image(url: str, session=None) -> bytes | None:
+    for u in _variants(url):
+        data = _fetch_one(u, session)
+        if data:
+            return data
+    return None
+
+
+def _fetch_one(url: str, session=None) -> bytes | None:
     try:
         s = session or requests
         r = s.get(url, timeout=25, headers=BASE_HEADERS)

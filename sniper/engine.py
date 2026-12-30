@@ -138,6 +138,7 @@ class Engine:
         self.vision = vision
         self.stats = Stats()
         self.sent_this_run = 0
+        self.unreadable = 0
 
     # ------------------------------------------------------------------ decisione
     def _matches(self, l: Listing, extra_text: str | None) -> list[Match]:
@@ -148,6 +149,9 @@ class Engine:
 
     def _should_notify(self, m: Match, verdict: dict | None) -> bool:
         v = (verdict or {}).get("verdict")
+        if v == "nophoto":
+            self.unreadable += 1
+            return False
         if m.tier == STRONG:
             # scartato solo se la foto smentisce con sicurezza alta
             return not (v == "rejected" and (verdict.get("confidence") or 0) >= 0.8)
@@ -209,7 +213,7 @@ class Engine:
         if cap and self.sent_this_run >= cap:
             return 0  # non registrato: arriverà a un giro successivo
         verdict = None
-        if self.vision and m.card not in MEDALS:
+        if self.vision and (m.card not in MEDALS or getattr(self.vision, "local", False)):
             try:
                 verdict = self.vision.check(l, m.card)
             except Exception as e:

@@ -182,7 +182,7 @@ def test_local_checker_reads_stamp_and_corner(tmp_path):
     blank = cv2.imencode(".jpg", np.full((600, 400, 3), 128, np.uint8))[1].tobytes()
     pc = PhotoChecker({}, Store(str(tmp_path / "p.db")), fetch=lambda url: blank)
     res = pc.check(Listing("s", "1", "t", "u", image_urls=["x"]), IT_CARD)
-    assert res["verdict"] == "unsure" and res["crop"] is None
+    assert res["verdict"] == "rejected" and res["crop"] is None
     assert (REFS / "stamp_it.png").exists()
 
 
@@ -212,3 +212,27 @@ def test_medal_reads_description_and_respects_cap(tmp_path):
     src = FakeSource(enrich_text="Diametro 75 mm")
     eng.process(src, [L("1", "Medaglia Pio IX"), L("2", "Medaglia Murat")], "live")
     assert len(tg.sent) == 1 and "PIO IX" in tg.sent[0]["text"]
+
+
+def test_medal_photo_is_mandatory(tmp_path):
+    import cv2
+    import numpy as np
+
+    from sniper.models import Listing
+    from sniper.photo import PhotoChecker
+    from sniper.store import Store
+    blank = cv2.imencode(".jpg", np.full((600, 600, 3), 128, np.uint8))[1].tobytes()
+    st = Store(str(tmp_path / "m.db"))
+    pc = PhotoChecker({}, st, fetch=lambda url: blank)
+    assert pc.check(Listing("s", "1", "t", "u", image_urls=["x"]), "med_pio")["verdict"] == "rejected"
+    none = PhotoChecker({}, st, fetch=lambda url: None)
+    assert none.check(Listing("s", "2", "t", "u", image_urls=["x"]), "med_pio")["verdict"] == "nophoto"
+
+
+def test_rejected_medal_is_not_sent(tmp_path):
+    from tests.test_engine import L, FakeSource, FakeVision, make_engine
+    vis = FakeVision("rejected")
+    vis.local = True
+    eng, _, tg = make_engine(tmp_path, vision=vis)
+    eng.process(FakeSource(), [L("1", "Medaglia Murat")], "live")
+    assert tg.sent == []

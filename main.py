@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import logging
 import signal
 import sys
@@ -175,6 +176,12 @@ def main() -> int:
         for r in runners:
             r.run_checked()
         eb = next((s for s in sources if s.name == "ebay"), None)
+        if engine.unreadable:
+            log.warning("foto non scaricabili: %s annunci saltati (si riprova al prossimo giro)", engine.unreadable)
+            today = dt.date.today().isoformat()
+            if store.meta_get("unreadable_day") != today:
+                tg.send(f"⚠️ {engine.unreadable} annunci saltati: non riesco a scaricare le foto per verificarle.")
+                store.meta_set("unreadable_day", today)
         persist_stats(store, engine.stats, eb.calls.count if eb else 0)
         maybe_report_once(store, tg, hour, eb.daily_budget if eb else 0)
         log.info("Giro singolo completato.")
