@@ -71,7 +71,7 @@ proxy = ""
 [vision]
 enabled = false               # true per far guardare le foto a Claude
 anthropic_api_key = ""        # <-- da console.anthropic.com (a consumo)
-model = "claude-sonnet-5-5"
-mode = "possible"             # "possible" = solo annunci dubbi | "all" = anche i match forti
-max_checks_per_day = 150      # tetto di spesa
-max_images = 3
+model = "claude-sonnet-5-6"
+mode = "all"             # "possible" = solo annunci dubbi | "all" = anche i match forti
+max_checks_per_day = 100      # tetto di spesa
+max_images = 4

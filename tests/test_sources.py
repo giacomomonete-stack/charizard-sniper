@@ -110,7 +110,7 @@ def vinted_factory(routes):
 def test_vinted_parse():
     src = VintedSource({"domains": ["www.vinted.it"], "pause_between_requests": 0},
                        session_factory=vinted_factory([
-                           ("GET", "/api/v2/catalog/items", FakeResponse(json=VINTED_JSON)),
+                           ("GET", "/svc-catalogue/items", FakeResponse(json=VINTED_JSON)),
                            ("GET", "vinted.it/", FakeResponse(text="<html>home</html>")),
                        ]))
     items = {l.item_id: l for l in src.live()}
@@ -128,7 +128,7 @@ def test_vinted_401_then_new_session():
         n = len(created)
         created.append(n)
         resp = FakeResponse(401) if n == 0 else FakeResponse(json=VINTED_JSON)
-        return FakeSession([("GET", "/api/v2/catalog/items", resp), ("GET", "vinted.it/", FakeResponse(text="ok"))])
+        return FakeSession([("GET", "/svc-catalogue/items", resp), ("GET", "vinted.it/", FakeResponse(text="ok"))])
 
     src = VintedSource({"domains": ["www.vinted.it"], "pause_between_requests": 0}, session_factory=factory)
     assert len(src.live()) == 2 and len(created) == 2
@@ -137,7 +137,7 @@ def test_vinted_401_then_new_session():
 def test_vinted_blocked():
     src = VintedSource({"domains": ["www.vinted.it"], "pause_between_requests": 0},
                        session_factory=vinted_factory([
-                           ("GET", "/api/v2/catalog/items", FakeResponse(403)),
+                           ("GET", "/svc-catalogue/items", FakeResponse(403)),
                            ("GET", "vinted.it/", FakeResponse(text="ok"))]))
     with pytest.raises(BlockedError):
         src.live()

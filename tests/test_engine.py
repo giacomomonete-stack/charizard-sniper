@@ -122,12 +122,16 @@ def test_vision_rejects_possible_jp(tmp_path):
     assert tg.sent == []
 
 
-def test_vision_never_blocks_strong(tmp_path):
-    vis = FakeVision("rejected")
-    vis.mode = "all"
-    eng, _, tg = make_engine(tmp_path, vision=vis)
+def test_vision_clear_rejection_blocks_strong(tmp_path):
+    eng, _, tg = make_engine(tmp_path, vision=FakeVision("rejected"))
     eng.process(FakeSource(), [L("11", "Charizard No Rarity Japanese")], "live")
-    assert len(tg.sent) == 1 and "smentisce" in tg.sent[0]["text"]
+    assert tg.sent == []
+
+
+def test_vision_unsure_still_sends_strong(tmp_path):
+    eng, _, tg = make_engine(tmp_path, vision=FakeVision("unsure"))
+    eng.process(FakeSource(), [L("12", "Charizard No Rarity Japanese")], "live")
+    assert len(tg.sent) == 1
 
 
 def test_caption_fits_telegram_limit():
@@ -193,7 +197,7 @@ def test_vision_checker_request(tmp_path, monkeypatch):
     Image.new("RGB", (2000, 1000), "orange").save(buf, "PNG")
     monkeypatch.setattr("sniper.vision.fetch_image", lambda url: buf.getvalue())
     sess = FakeSession([("POST", "api.anthropic.com", FakeResponse(json={"content": [
-        {"type": "text", "text": 'Ecco: {"is_target_card": true, "rarity_symbol": "absent", "confidence": 0.85, "note": "nessuna stella"}'}]}))])
+        {"type": "text", "text": 'Ecco: {"is_target_card": true, "rarity_symbol": "absent", "confidence": 0.85, "note": "nessuna stella", "zone_image": 1, "zone_box": [700, 900, 980, 990], "zone_correct": true, "mark": "absent"}'}]}))])
     store = Store(str(tmp_path / "v.db"))
     vc = VisionChecker({"anthropic_api_key": "k", "model": "claude-sonnet-5-5"}, store, session=sess)
     l = L("30", "Charizard giapponese 1996")
@@ -204,7 +208,7 @@ def test_vision_checker_request(tmp_path, monkeypatch):
     img = body["messages"][0]["content"][0]
     assert img["type"] == "image" and img["source"]["media_type"] == "image/jpeg"
     assert kw["headers"]["anthropic-version"] == "2023-06-01"
-    assert vc.check(l, JP_CARD) == res and len(sess.calls) == 1     # cache
+    assert vc.check(l, JP_CARD) == res and len(sess.calls) == 2     # 2 passaggi, poi cache
 
 
 def test_load_config_defaults_and_env(tmp_path, monkeypatch):

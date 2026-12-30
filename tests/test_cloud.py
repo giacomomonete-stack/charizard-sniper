@@ -133,3 +133,31 @@ def test_workflow_and_cloud_config():
     cfg = load_config("config.cloud.toml")
     assert cfg["general"]["db_path"].startswith("state/") and cfg["vision"]["enabled"] == "auto"
     assert not cfg["telegram"]["bot_token"]                             # nessuna chiave nel repo pubblico
+
+
+def test_vinted_photos_skip_avatar():
+    from sniper.sources.vinted import extract_vinted_photos
+    base = "https://images1.vinted.net/t/"
+    page = (f'"{base}A/f800/1.webp?s=x\\u0026v=1" "{base}A/310x430/1.webp?s=y" '
+            f'"{base}AV/f800/2.webp?s=z" "{base}AV/310x310/2.webp?s=w"')
+    assert extract_vinted_photos(page) == [f"{base}A/f800/1.webp?s=x&v=1"]
+
+
+def test_zoom_decides_the_mark(tmp_path, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from sniper.matcher import JP_CARD
+    from sniper.models import Listing
+    from sniper.store import Store
+    from sniper.vision import VisionChecker
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 1100), "orange").save(buf, "PNG")
+    monkeypatch.setattr("sniper.vision.fetch_image", lambda url: buf.getvalue())
+    for mark, expected in (("absent", "confirmed"), ("present", "rejected"), ("not_visible", "unsure")):
+        vc = VisionChecker({"anthropic_api_key": "k"}, Store(str(tmp_path / f"{mark}.db")))
+        answers = iter([{"rarity_symbol": "absent", "confidence": 0.9, "zone_image": 1, "zone_box": [700, 900, 980, 990]},
+                        {"zone_correct": True, "mark": mark, "confidence": 0.9}])
+        vc._ask = lambda blocks, prompt: next(answers)
+        assert vc.check(Listing("s", "1", "t", "u", image_urls=["x"]), JP_CARD)["verdict"] == expected

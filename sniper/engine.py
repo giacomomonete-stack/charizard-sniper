@@ -98,6 +98,8 @@ def format_alert(l: Listing, m: Match, verdict: dict | None, phase: str) -> str:
     if verdict:
         lines.append(f"🤖 Foto (AI): {VERDICT_TXT.get(verdict.get('verdict'), '?')} "
                      f"({verdict.get('confidence', 0):.0%}) {esc(verdict.get('note', ''))}")
+    else:
+        lines.append("📷 Foto NON verificata: controlla a mano")
     return "\n".join(lines)
 
 
@@ -138,9 +140,10 @@ class Engine:
         return [m for m in res if self.cards.get(m.card, {}).get("enabled", True)]
 
     def _should_notify(self, m: Match, verdict: dict | None) -> bool:
-        if m.tier == STRONG:
-            return True  # i match forti arrivano sempre (al massimo con il parere dell'AI)
         v = (verdict or {}).get("verdict")
+        if m.tier == STRONG:
+            # scartato solo se la foto smentisce con sicurezza alta
+            return not (v == "rejected" and (verdict.get("confidence") or 0) >= 0.8)
         if v == "confirmed":
             return True
         if v == "rejected":
@@ -165,7 +168,8 @@ class Engine:
         if not matches:
             return 0
         # casi dubbi: leggi una volta la descrizione completa (Vinted/eBay danno solo il titolo)
-        if extra is None and any(m.tier == POSSIBLE for m in matches) and self.general.get("fetch_details", True):
+        needs_page = self.vision is not None or any(m.tier == POSSIBLE for m in matches)
+        if extra is None and needs_page and self.general.get("fetch_details", True):
             try:
                 extra = source.enrich(l) or ""
             except Exception as e:
@@ -186,7 +190,7 @@ class Engine:
         if max_eur and eur and eur > max_eur:
             return 0
         verdict = None
-        if self.vision and (m.tier == POSSIBLE or self.vision.mode == "all"):
+        if self.vision:
             try:
                 verdict = self.vision.check(l, m.card)
             except Exception as e:

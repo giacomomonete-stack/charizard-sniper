@@ -65,10 +65,10 @@ DEFAULTS = {
     "vision": {
         "enabled": False,
         "anthropic_api_key": "",
-        "model": "claude-sonnet-5-5",
-        "mode": "possible",
+        "model": "claude-sonnet-5-6",
+        "mode": "all",
         "max_checks_per_day": 150,
-        "max_images": 3,
+        "max_images": 4,
     },
 }
 

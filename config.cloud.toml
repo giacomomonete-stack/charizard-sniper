@@ -41,6 +41,6 @@ deep_pages = 10
 
 [vision]
 enabled = "auto"                # si attiva da solo se esiste il secret ANTHROPIC_API_KEY
-model = "claude-sonnet-5-5"
-mode = "possible"
-max_checks_per_day = 150
+model = "claude-sonnet-5-6"
+mode = "all"
+max_checks_per_day = 100

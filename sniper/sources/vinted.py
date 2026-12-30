@@ -1,4 +1,4 @@
-"""Vinted tramite l'API interna del sito (/api/v2/catalog/items).
+"""Vinted tramite l'API interna del sito (api.vinted.<tld>/svc-catalogue/items, da settembre 2026).
 
 Nessuna API pubblica: serve prima visitare la homepage per ottenere il cookie anonimo
 `access_token_web`. Ogni dominio (vinted.it, .fr, .de...) ha il suo catalogo e il suo cookie.
@@ -70,12 +70,13 @@ class VintedSource(Source):
         return self._sessions[domain]
 
     def _search(self, domain: str, q: str, page: int = 1) -> list[Listing]:
-        url = f"https://{domain}/api/v2/catalog/items"
+        url = f"https://api.{domain.removeprefix('www.')}/svc-catalogue/items"
         params = {"search_text": q, "order": "newest_first", "per_page": PER_PAGE, "page": page}
         headers = {"Accept": "application/json, text/plain, */*",
                    "Referer": f"https://{domain}/catalog?search_text={quote(q)}&order=newest_first"}
         for attempt in range(2):
             s = self._session(domain, fresh=attempt > 0)
+            headers = {**headers, **auth_headers(s, domain)}
             r = s.get(url, params=params, headers=headers, timeout=25, proxies=proxies_for(self.proxy))
             if r.status_code == 401:
                 continue  # token scaduto: nuova sessione
@@ -125,12 +126,12 @@ class VintedSource(Source):
             description=it.get("description") or "",
             price=to_float(amount),
             currency=currency,
-            image_urls=imgs[:4],
+            image_urls=imgs[:6],
             seller=user.get("login") or "",
             created_at=created,
             site=domain,
             country=self.country_of(domain),
-            extra={"brand": it.get("brand_title") or "", "condition": it.get("status") or "",
+            extra={"brand": it.get("brand_title") or "", "condition": it.get("status") or (it.get("item_box") or {}).get("second_line") or "",
                    "total_with_fees": to_float(total_val)},
         )
 
@@ -172,10 +173,41 @@ class VintedSource(Source):
             r = s.get(listing.url, timeout=25, proxies=proxies_for(self.proxy))
             if r.status_code != 200:
                 return ""
+            photos = extract_vinted_photos(r.text)
+            if len(photos) >= len(listing.image_urls):
+                listing.image_urls = photos[:6]
             return extract_vinted_description(r.text)
         except Exception as e:
             log.debug("Vinted enrich %s: %s", listing.url, e)
             return ""
+
+
+def auth_headers(session, domain: str) -> dict:
+    """Token e id anonimi presi dai cookie della homepage."""
+    try:
+        cookies = {k: session.cookies.get(k) for k in list(session.cookies.keys())}
+    except Exception:
+        cookies = {}
+    out = {"Origin": f"https://{domain}",
+           "Locale": {"www.vinted.it": "it-IT", "www.vinted.fr": "fr-FR", "www.vinted.de": "de-DE"}.get(domain, "en-GB")}
+    if cookies.get("access_token_web"):
+        out["Authorization"] = f"Bearer {cookies['access_token_web']}"
+    if cookies.get("anon_id"):
+        out["X-Anon-Id"] = cookies["anon_id"]
+    return out
+
+
+def extract_vinted_photos(page: str) -> list[str]:
+    """Foto dell'annuncio (formato f800). Gli avatar hanno solo miniature quadrate."""
+    text = page.replace("\\u0026", "&").replace("\\/", "/")
+    urls = re.findall(r'https://images\d*\.vinted\.net/t/[^"\'\s<>\\)]+', text)
+    portrait = {u.split("/t/")[1].split("/")[0] for u in urls if re.search(r"/(70x100|150x210|310x430)/", u)}
+    out: dict[str, str] = {}
+    for u in urls:
+        key = u.split("/t/")[1].split("/")[0]
+        if key in portrait and "/f800/" in u:
+            out.setdefault(key, html.unescape(u))
+    return list(out.values())
 
 
 def extract_vinted_description(page: str) -> str:
