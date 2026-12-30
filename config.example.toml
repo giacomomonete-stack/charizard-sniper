@@ -1,0 +1,77 @@
+# ============================================================================
+#  Charizard Sniper - configurazione
+#  Copia questo file in  config.toml  e compila i campi segnati con  <-- .
+#  Le chiavi segrete si possono anche passare come variabili d'ambiente:
+#  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_IDS, EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, ANTHROPIC_API_KEY
+# ============================================================================
+
+[telegram]
+bot_token = ""            # <-- token dato da @BotFather
+chat_ids  = []            # <-- es. ["123456789"]  (lo trovi con: python main.py --telegram-setup)
+
+[general]
+deep_scan_hours = 6                   # ogni quante ore ricontrollare anche gli annunci già esistenti
+notify_existing_on_first_run = true   # al primo avvio manda anche gli annunci già online
+max_price_eur = 0                     # 0 = nessun limite di prezzo
+price_drop_alert_pct = 5              # avvisa se un annuncio già segnalato scende di almeno il 5%
+daily_report_hour = 21                # ora del report "sono vivo" (-1 = disattivato)
+failure_alert_after = 5               # dopo quanti errori di fila avvisarti che una piattaforma non risponde
+fetch_details = true                  # per i casi dubbi legge la descrizione completa dell'annuncio
+db_path  = "sniper.db"
+log_file = "sniper.log"
+
+# ---------------------------------------------------------------------------- carte
+[cards.jp_no_rarity]          # Charizard giapponese 1996 senza simbolo di rarità
+enabled = true
+notify_possible = true        # avvisa anche "Charizard giapponese 1996" senza la scritta "no rarity"
+                              # (chi vende spesso non sa di averla: lì ci sono gli affari)
+
+[cards.it_first_edition]      # Charizard italiano set base prima edizione
+enabled = true
+notify_possible = false       # true = avvisa anche "Charizard ita set base" senza "prima edizione" scritto
+                              # (molti avvisi in più: quasi tutte saranno unlimited)
+
+# ---------------------------------------------------------------------------- eBay
+[ebay]
+enabled = true
+client_id     = ""            # <-- App ID  (developer.ebay.com, chiavi Production)
+client_secret = ""            # <-- Cert ID
+marketplaces = ["EBAY_IT", "EBAY_US", "EBAY_DE"]   # altri: EBAY_FR, EBAY_GB, EBAY_ES, EBAY_AT...
+ship_to = "IT"                # solo annunci che spediscono in Italia ("" = tutti)
+poll_seconds = 90             # viene alzato da solo se serve per restare sotto il limite giornaliero
+daily_call_budget = 4500      # limite eBay: 5.000 chiamate/giorno
+category_ids = "183454"       # Carte singole CCG ("" = tutte le categorie)
+live_queries = ["charizard"]  # ricerca ampia sui nuovi annunci, il filtro lo fa lo script
+deep_queries = ["charizard no rarity", "charizard japanese base", "charizard giapponese", "リザードン 初版",
+                "charizard prima edizione", "charizard 1st edition italian", "charizard ita 1st"]
+deep_pages = 2
+
+# ---------------------------------------------------------------------------- Vinted
+[vinted]
+enabled = true
+domains = ["www.vinted.it", "www.vinted.fr", "www.vinted.de"]   # altri: www.vinted.es, www.vinted.be, ...
+poll_seconds = 90             # sotto i 60 s Vinted tende a bloccare
+live_queries = ["charizard"]  # su .fr e .de cerca in automatico anche "dracaufeu" / "glurak"
+deep_queries = ["charizard giapponese", "charizard japanese", "charizard japonais", "charizard no rarity",
+                "charizard prima edizione", "charizard 1st edition", "charizard ita"]
+deep_pages = 3
+proxy = ""                    # es. "http://utente:password@host:porta" (proxy residenziale, solo se bloccato)
+
+# ---------------------------------------------------------------------------- Subito
+[subito]
+enabled = true
+poll_seconds = 90
+live_queries = ["charizard"]
+deep_queries = ["charizard"]
+deep_pages = 15
+mode = "auto"                 # auto = API interna e, se non va, pagina web
+proxy = ""
+
+# ---------------------------------------------------------------------------- verifica foto (facoltativa)
+[vision]
+enabled = false               # true per far guardare le foto a Claude
+anthropic_api_key = ""        # <-- da console.anthropic.com (a consumo)
+model = "claude-sonnet-5-5"
+mode = "possible"             # "possible" = solo annunci dubbi | "all" = anche i match forti
+max_checks_per_day = 150      # tetto di spesa
+max_images = 3

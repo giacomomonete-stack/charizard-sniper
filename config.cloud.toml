@@ -1,0 +1,46 @@
+# Configurazione per GitHub Actions (nessun computer necessario).
+# NON mettere chiavi qui: il repository è pubblico. Le chiavi vanno nei "Secrets" di GitHub:
+#   TELEGRAM_BOT_TOKEN  (obbligatorio)
+#   TELEGRAM_CHAT_IDS   (facoltativo: se manca usa la chat che ha premuto Avvia sul bot)
+#   EBAY_CLIENT_ID, EBAY_CLIENT_SECRET   (per attivare eBay)
+#   ANTHROPIC_API_KEY   (facoltativo: verifica foto con l'AI)
+
+[general]
+db_path = "state/sniper.db"     # salvato tra un giro e l'altro dalla cache di GitHub
+log_file = ""
+log_level = "WARNING"           # i log di un repository pubblico sono visibili a tutti: niente titoli nei log
+deep_scan_hours = 6
+notify_existing_on_first_run = true
+max_price_eur = 0
+price_drop_alert_pct = 5
+daily_report_hour = 21
+failure_alert_after = 5
+
+[cards.jp_no_rarity]
+enabled = true
+notify_possible = true
+
+[cards.it_first_edition]
+enabled = true
+notify_possible = false
+
+[ebay]
+enabled = true
+marketplaces = ["EBAY_IT", "EBAY_US", "EBAY_DE"]
+ship_to = "IT"
+deep_pages = 2
+
+[vinted]
+enabled = true                  # dai server GitHub probabilmente verrà bloccato: in quel caso ti arriva un ⚠️
+domains = ["www.vinted.it", "www.vinted.fr", "www.vinted.de"]
+deep_pages = 2
+
+[subito]
+enabled = true                  # come sopra: Subito blocca spesso gli IP dei server
+deep_pages = 10
+
+[vision]
+enabled = "auto"                # si attiva da solo se esiste il secret ANTHROPIC_API_KEY
+model = "claude-sonnet-5-5"
+mode = "possible"
+max_checks_per_day = 150

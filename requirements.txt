@@ -1,0 +1,7 @@
+requests>=2.31
+# consigliato: riduce molto i blocchi di Vinted e Subito
+curl_cffi>=0.7
+# facoltativo: rimpicciolisce le foto prima della verifica AI (costo minore)
+Pillow>=10
+# solo per i test
+pytest>=8

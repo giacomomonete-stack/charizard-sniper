@@ -1,0 +1,6 @@
+config.toml
+sniper.db*
+sniper.log*
+__pycache__/
+.venv/
+.pytest_cache/
