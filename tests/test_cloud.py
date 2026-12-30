@@ -250,3 +250,14 @@ def test_samples_send_one_per_category_without_recording(tmp_path):
     texts = [m["text"] for m in tg.sent]
     assert sum("SUPERA I CONTROLLI" in t for t in texts) == 1
     assert "Riepilogo" in texts[-1]
+
+
+def test_star_detected_only_when_drawn():
+    import numpy as np
+    from sniper.photo import H, K, W, STAR_MIN, star_score, star_shape
+    card = np.full((H * K, W * K, 3), 190, np.uint8)
+    card[1650:1660, 100:1150] = 20
+    assert star_score(card) < STAR_MIN
+    s = star_shape(14)
+    card[1690:1690 + s.shape[0], 1150:1150 + s.shape[1]] = s[..., None]
+    assert star_score(card) >= STAR_MIN

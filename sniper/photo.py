@@ -2,8 +2,8 @@
 
 1. Cerca Charizard nella foto confrontandola con le due carte di riferimento (SIFT).
 2. Raddrizza la carta e ritaglia la zona da controllare.
-3. Italiana: cerca il timbro "EDIZIONE 1". Giapponese: NON decide sulla stella,
-   manda l'ingrandimento dell'angolo perché la controlli tu.
+3. Italiana: cerca il timbro "EDIZIONE 1". Giapponese: se trova la stella di rarità
+   nell'angolo scarta; se non la trova manda comunque l'ingrandimento da controllare.
 
 La foto è obbligatoria: se il soggetto non si riconosce, l'annuncio viene scartato.
 Per le medaglie si riconoscono solo i coni delle foto di riferimento.
@@ -32,6 +32,23 @@ MEDAL_REFS = {
     "med_ferdinando": ("ferdinando_1", "ottagonale_fronte"),
 }
 STAMP_MIN = 0.78               # somiglianza minima del timbro
+STAR_MIN = 0.69                # da questa somiglianza in su c'è la stella (senza: max 0,65)
+
+
+def star_shape(r: int) -> np.ndarray:
+    """Stella piena a cinque punte, scura su fondo chiaro."""
+    a = -np.pi / 2 + np.arange(10) * np.pi / 5
+    radius = np.where(np.arange(10) % 2 == 0, r, r * 0.42)
+    pts = np.stack([r + 4 + radius * np.cos(a), r + 4 + radius * np.sin(a)], axis=1)
+    t = np.full((2 * r + 9, 2 * r + 9), 190, np.uint8)
+    cv2.fillPoly(t, [np.int32(pts)], 30, cv2.LINE_AA)
+    return cv2.GaussianBlur(t, (3, 3), 0)
+
+
+def star_score(card: np.ndarray) -> float:
+    win = cv2.cvtColor(card[820 * K:872 * K + 1, 440 * K:612 * K + 1], cv2.COLOR_BGR2GRAY)
+    return max(float(cv2.minMaxLoc(cv2.matchTemplate(win, star_shape(r), cv2.TM_CCOEFF_NORMED))[1])
+               for r in range(9, 21))
 
 
 class Cards:
@@ -120,8 +137,13 @@ class PhotoChecker:
             return self._check_medal(listing, card, photos)
         scan = self._scan(photos)
         best, (score, stamped) = scan["best"], scan["stamp"]
+        star, starred = scan["star"]
         crop = None
-        if not best:
+        if best and card == JP_CARD and star >= STAR_MIN:
+            result = {"verdict": "rejected", "confidence": 1.0, "local": True,
+                      "note": "stella di rarità trovata in basso a destra"}
+            crop = zoom(starred, JP_CARD)
+        elif not best:
             result = {"verdict": "rejected", "confidence": 1.0, "local": True,
                       "note": "Charizard set base non riconosciuto nelle foto"}
         else:
@@ -157,7 +179,7 @@ class PhotoChecker:
 
     def _scan(self, photos: list) -> dict:
         """Miglior riconoscimento per riferimento e miglior timbro."""
-        best, stamp = {}, (0.0, None)
+        best, stamp, star = {}, (0.0, None), (0.0, None)
         for data in photos:
             for name, hit in self.cards.locate(data).items():
                 if name not in best or hit["inliers"] > best[name]["inliers"]:
@@ -165,7 +187,10 @@ class PhotoChecker:
                 score = self.cards.stamp_score(hit["card"])
                 if score > stamp[0]:
                     stamp = (score, hit["card"])
-        return {"best": best, "stamp": stamp}
+                found = star_score(hit["card"])
+                if found > star[0]:
+                    star = (found, hit["card"])
+        return {"best": best, "stamp": stamp, "star": star}
 
 
 MEDAL_MIN = 8    # corrispondenze minime con una foto di riferimento
