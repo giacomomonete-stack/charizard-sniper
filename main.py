@@ -93,7 +93,8 @@ def startup_summary(cfg: dict, sources: list, vision) -> str:
     missing = [k for k in ("ebay", "vinted", "subito")
                if cfg[k].get("enabled", True) and k not in {s.name for s in sources}]
     text = ("🤖 <b>Charizard Sniper attivo</b>\n" + "\n".join(f"• {s.describe()}" for s in sources)
-            + f"\nCarte: {', '.join(cards)}\nVerifica foto AI: {'attiva' if vision else 'disattivata'}")
+            + f"\nCarte: {', '.join(cards)}\nVerifica foto: "
+            + ("locale (gratuita)" if getattr(vision, "local", False) else "AI" if vision else "disattivata"))
     if "ebay" in missing:
         text += "\n⚠️ eBay non attivo: mancano le chiavi EBAY_CLIENT_ID / EBAY_CLIENT_SECRET."
     return text
@@ -143,6 +144,12 @@ def main() -> int:
             vision = VisionChecker(cfg["vision"], store)
         except ValueError as e:
             log.error("verifica foto disattivata: %s", e)
+    if vision is None and v_enabled in (True, "auto"):
+        try:
+            from sniper.photo import PhotoChecker  # gratuita, richiede OpenCV
+            vision = PhotoChecker(cfg["vision"], store)
+        except Exception as e:
+            log.error("verifica foto locale disattivata: %s", e)
 
     sources = build_sources(cfg)
     if not sources:

@@ -31,11 +31,13 @@ ship_to = "IT"
 deep_pages = 2
 
 [vinted]
+live_queries = ["charizard", "carte pokemon vintage", "carte pokemon vecchie"]
 enabled = true                  # dai server GitHub probabilmente verrà bloccato: in quel caso ti arriva un ⚠️
 domains = ["www.vinted.it", "www.vinted.fr", "www.vinted.de"]
 deep_pages = 2
 
 [subito]
+live_queries = ["charizard", "carte pokemon vintage", "carte pokemon vecchie"]
 enabled = true                  # come sopra: Subito blocca spesso gli IP dei server
 deep_pages = 10
 

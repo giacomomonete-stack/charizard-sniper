@@ -35,7 +35,7 @@ jobs:
           cache: pip
 
       - name: Installa le dipendenze
-        run: pip install requests curl_cffi Pillow
+        run: pip install requests curl_cffi Pillow numpy opencv-python-headless
 
       - name: Recupera lo stato (annunci già visti)
         uses: actions/cache/restore@v5

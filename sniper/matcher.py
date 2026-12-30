@@ -333,3 +333,14 @@ def explain(title: str, description: str = "", italian_context: bool = False) ->
     for m in res:
         lines.append(f"  {m.card}: motivi={m.reasons} avvisi={m.warnings} gradata={m.graded!r}")
     return "\n".join(lines)
+
+
+_CARD_HINT_RX = _rx(r"\bpokemon", r"\bpokémon", r"ポケモン", r"\bcart[ae]\b", r"\bcards?\b")
+
+
+def may_be_hidden_charizard(title: str, description: str = "") -> bool:
+    """Annuncio di carte senza esclusioni: vale la pena guardare le foto."""
+    t, d = fold(title), fold(description)
+    if not (NAME_RX.search(t) or _CARD_HINT_RX.search(t)):
+        return False
+    return not (first_unnegated(EXCL_PRODUCT_RX, f"{t}\n{d}") or first_unnegated(EXCL_OTHER_CARDS_RX, t))

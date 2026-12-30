@@ -8,7 +8,7 @@ import logging
 import threading
 from collections import defaultdict
 
-from .matcher import POSSIBLE, STRONG, Match, classify
+from .matcher import (POSSIBLE, STRONG, Match, classify, may_be_hidden_charizard)
 from .models import Listing
 
 log = logging.getLogger(__name__)
@@ -96,8 +96,12 @@ def format_alert(l: Listing, m: Match, verdict: dict | None, phase: str) -> str:
     for w in m.warnings:
         lines.append(f"⚠️ {esc(w)}")
     if verdict:
-        lines.append(f"🤖 Foto (AI): {VERDICT_TXT.get(verdict.get('verdict'), '?')} "
-                     f"({verdict.get('confidence', 0):.0%}) {esc(verdict.get('note', ''))}")
+        if verdict.get("local"):
+            tag = "✅" if verdict.get("verdict") == "confirmed" else "⚠️"
+            lines.append(f"📷 Foto: {tag} {esc(verdict.get('note', ''))}")
+        else:
+            lines.append(f"🤖 Foto (AI): {VERDICT_TXT.get(verdict.get('verdict'), '?')} "
+                         f"({verdict.get('confidence', 0):.0%}) {esc(verdict.get('note', ''))}")
     else:
         lines.append("📷 Foto NON verificata: controlla a mano")
     return "\n".join(lines)
@@ -166,7 +170,8 @@ class Engine:
         extra = self.store.get_extra_text(l.source, l.item_id)
         matches = self._matches(l, extra)
         if not matches:
-            return 0
+            found = self._from_photo(source, l, extra)
+            return self._handle(l, found, phase) if found else 0
         # casi dubbi: leggi una volta la descrizione completa (Vinted/eBay danno solo il titolo)
         needs_page = self.vision is not None or any(m.tier == POSSIBLE for m in matches)
         if extra is None and needs_page and self.general.get("fetch_details", True):
@@ -179,6 +184,19 @@ class Engine:
             if extra:
                 matches = self._matches(l, extra)
         return sum(self._handle(l, m, phase) for m in matches)
+
+    def _from_photo(self, source, l: Listing, extra: str | None) -> Match | None:
+        """Titolo generico: decide la foto (solo con la verifica locale, che è gratuita)."""
+        if not getattr(self.vision, "local", False) or not may_be_hidden_charizard(l.title, l.description + (extra or "")):
+            return None
+        try:
+            card = self.vision.discover(l)
+        except Exception as e:
+            log.warning("foto %s: %s", l.key, e)
+            return None
+        if not card or not self.cards.get(card, {}).get("enabled", True):
+            return None
+        return Match(card=card, tier=POSSIBLE, reasons=["riconosciuta dalla foto, non dal titolo"])
 
     def _handle(self, l: Listing, m: Match, phase: str) -> int:
         alert = self.store.get_alert(l.source, l.item_id, m.card)
@@ -195,13 +213,16 @@ class Engine:
                 verdict = self.vision.check(l, m.card)
             except Exception as e:
                 log.warning("vision %s: %s", l.key, e)
-        if not self._should_notify(m, verdict):
+        from_photo = "riconosciuta dalla foto, non dal titolo" in m.reasons
+        if not from_photo and not self._should_notify(m, verdict):
             return 0
         silent = phase == "initial" and not self.general.get("notify_existing_on_first_run", True)
         if not silent:
             self.telegram.send(format_alert(l, m, verdict, phase),
                                photo_url=l.image_urls[0] if l.image_urls else None,
                                button=("Apri annuncio", l.url) if l.url else None)
+            if verdict and verdict.get("crop"):
+                self.telegram.send_image(verdict["crop"], f"🔍 Ingrandimento · {esc(l.title[:150])}")
             log.info("AVVISO %s %s %s: %s", m.card, m.tier, l.key, l.title)
         self.store.record_alert(l, m.card, m.tier, silent)
         return 0 if silent else 1

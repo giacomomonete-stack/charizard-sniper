@@ -83,6 +83,19 @@ class Telegram:
                 ok_all = ok_all and ok
         return ok_all
 
+    def send_image(self, data: bytes, caption: str = "") -> bool:
+        if self.dry_run:
+            print(f"[TELEGRAM dry-run] immagine di {len(data)} byte: {caption}")
+            return True
+        ok = True
+        with self.lock:
+            for chat in self.chat_ids:
+                time.sleep(max(0.0, 1.1 - (time.time() - self._last)))
+                ok = self._call("sendPhoto", {"chat_id": chat, "caption": caption, "parse_mode": "HTML"},
+                                files={"photo": ("zoom.jpg", data)}).get("ok", False) and ok
+                self._last = time.time()
+        return ok
+
     # ------------------------------------------------------------------ setup
     def bot_name(self) -> str:
         """Nome visibile del bot a cui appartiene il token."""

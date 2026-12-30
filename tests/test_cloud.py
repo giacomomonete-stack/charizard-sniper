@@ -161,3 +161,26 @@ def test_zoom_decides_the_mark(tmp_path, monkeypatch):
                         {"zone_correct": True, "mark": mark, "confidence": 0.9}])
         vc._ask = lambda blocks, prompt: next(answers)
         assert vc.check(Listing("s", "1", "t", "u", image_urls=["x"]), JP_CARD)["verdict"] == expected
+
+
+def test_hidden_charizard_filter():
+    from sniper.matcher import may_be_hidden_charizard
+    assert may_be_hidden_charizard("carte pokemon vecchie")
+    assert not may_be_hidden_charizard("carta pokemon charizard vmax")
+    assert not may_be_hidden_charizard("bicicletta usata")
+
+
+def test_local_checker_reads_stamp_and_corner(tmp_path):
+    import cv2
+    import numpy as np
+
+    from sniper.matcher import IT_CARD
+    from sniper.models import Listing
+    from sniper.photo import REFS, PhotoChecker
+    from sniper.store import Store
+    blank = cv2.imencode(".jpg", np.full((600, 400, 3), 128, np.uint8))[1].tobytes()
+    pc = PhotoChecker({}, Store(str(tmp_path / "p.db")), fetch=lambda url: blank)
+    res = pc.check(Listing("s", "1", "t", "u", image_urls=["x"]), IT_CARD)
+    assert res["verdict"] == "unsure" and res["crop"] is None
+    assert pc.discover(Listing("s", "2", "carte pokemon", "u", image_urls=["x"])) is None
+    assert (REFS / "stamp_it.png").exists()
